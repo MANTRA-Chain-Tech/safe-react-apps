@@ -4,6 +4,7 @@ import { ChainInfo } from '@safe-global/safe-apps-sdk'
 enum PROVIDER {
   SOURCIFY = 1,
   GATEWAY = 2,
+  BLOCKSCOUT_V2 = 3,
 }
 
 type SourcifyResponse = {
@@ -20,7 +21,14 @@ const getProviderURL = (chain: string, address: string, urlProvider: PROVIDER): 
     case PROVIDER.SOURCIFY:
       return `https://sourcify.dev/server/files/${chain}/${address}`
     case PROVIDER.GATEWAY:
-      return `https://safe-client.safe.global/v1/chains/${chain}/contracts/${address}`
+      return `https://gateway.safe.mantracha.in/v1/chains/${chain}/contracts/${address}`
+    case PROVIDER.BLOCKSCOUT_V2:
+      if (chain === '5888') {
+        return `https://blockscout.mantrascan.io/api/v2/smart-contracts/${address}`
+      } else if (chain === '5887') {
+        return `https://explorer.dukong.io/api/v2/smart-contracts/${address}`
+      }
+      throw new Error('No Blockscout endpoint found for this chain')
     default:
       throw new Error('The Provider is not supported')
   }
@@ -57,14 +65,30 @@ const getAbiFromGateway = async (address: string, chainName: string): Promise<an
   throw new Error('Contract found but could not found ABI using the Gateway')
 }
 
+const getAbiFromBlockscoutV2 = async (address: string, chainName: string): Promise<any> => {
+  const { data } = await axios.get(getProviderURL(chainName, address, PROVIDER.BLOCKSCOUT_V2), {
+    timeout: DEFAULT_TIMEOUT,
+  })
+
+  if (data && data?.abi) {
+    return data?.abi
+  }
+
+  throw new Error('Contract found but could not found ABI using the Blockscout V2')
+}
+
 const getAbi = async (address: string, chainInfo: ChainInfo): Promise<any> => {
   try {
-    return await getAbiFromSourcify(address, chainInfo.chainId)
+    return await getAbiFromBlockscoutV2(address, chainInfo.chainId)
   } catch {
     try {
       return await getAbiFromGateway(address, chainInfo.chainId)
     } catch {
-      return null
+      try {
+        return await getAbiFromSourcify(address, chainInfo.chainId)
+      } catch {
+        return null
+      }
     }
   }
 }
